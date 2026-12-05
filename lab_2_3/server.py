@@ -2,6 +2,9 @@ import json
 from crypto_utils import encrypt_text, decrypt_text
 import socket
 import threading
+import tempfile
+from file_crypto import encrypt_file, decrypt_file, OVERHEAD
+from file_io import send_file, receive_file
 
 HOST = "127.0.0.1"
 PORT = 5000
@@ -36,6 +39,65 @@ def process_crypto_command(command, argument):
     except ValueError:
         return "error invalid data or password"
     return "error unknown command"
+
+def process_file_command(client, reader, command, argument):
+    # Убираем маркер @file
+    params = argument[6:]
+    # Проверяем формат команды
+    if "," not in params:
+        send_message(client, "error invalid command format")
+        return
+    size_text, password = params.rsplit(",", 1)
+    password = password.strip()
+    if not password:
+        send_message(client, "error empty password")
+        return
+    # Получаем размер входного файла
+    try:
+        size = int(size_text.strip())
+        if size < 0:
+            raise ValueError()
+    except ValueError:
+        send_message(client, "error invalid file size")
+        return
+    if command == "decrypt" and size < OVERHEAD:
+        send_message(client, "error invalid file size")
+        return
+    # Создаём временные файлы
+    with tempfile.TemporaryFile() as source, \
+            tempfile.TemporaryFile() as destination:
+        # Сообщаем клиенту о готовности
+        send_message(client, "ready")
+        # Получаем исходный файл
+        receive_file(reader, source, size)
+        # Возвращаемся к началу файла
+        source.seek(0)
+        try:
+            if command == "encrypt":
+                encrypt_file(
+                    source, destination, size, password
+                )
+            elif command == "decrypt":
+                decrypt_file(
+                    source, destination, size, password
+                )
+        except ValueError:
+            send_message(
+                client,
+                "error invalid data or password"
+            )
+            return
+        # Получаем размер результата
+        result_size = destination.tell()
+        destination.seek(0)
+        # Сообщаем размер результата клиенту
+        send_message(
+            client,
+            f"ok file {result_size}"
+        )
+        # Отправляем обработанный файл
+        send_file(client, destination, result_size)
+        print(f"Файл обработан: {size} -> {result_size} байтов")
 
 # Функция для обработки подключений клиентов
 def handle_client(client, address):
@@ -78,7 +140,19 @@ def handle_client(client, address):
                 elif command == "upper":
                     response = argument.upper()
                 elif command in ("encrypt", "decrypt"):
-                    response = process_crypto_command(command, argument)
+                    if argument.startswith("@file "):
+                        process_file_command(
+                            client,
+                            reader,
+                            command,
+                            argument
+                        )
+                        continue
+                    else:
+                        response = process_crypto_command(
+                            command,
+                            argument
+                        )
                 else:
                     response = "error unknown command"
                 send_message(client, response)

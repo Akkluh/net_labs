@@ -6,7 +6,7 @@ MASK = 0xFFFFFFFF
 def rotate_left(value, shift):
     # Циклический сдвиг влево на shift битов
     return ((value << shift) | (value >> (32 - shift))) & MASK
-# Функция для выполнения одного раунда ChaCha20
+# Функция для выполнения четверти раунда ChaCha20
 def quarter_round(state, a, b, c, d):
     # Выполняем операции раунда ChaCha20
     state[a] = (state[a] + state[b]) & MASK
