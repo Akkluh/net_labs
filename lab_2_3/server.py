@@ -5,6 +5,7 @@ import threading
 import tempfile
 from file_crypto import encrypt_file, decrypt_file, OVERHEAD
 from file_io import send_file, receive_file
+import base64
 
 HOST = "127.0.0.1"
 PORT = 5000
@@ -28,7 +29,15 @@ def process_crypto_command(command, argument):
     try:
         # Обрабатываем команды шифрования и дешифрования
         if command == "encrypt":
+
+            if message.startswith("@text:"):
+                message = base64.b64decode(
+                    message[6:],
+                    validate=True
+                ).decode("utf-8")
+
             result = encrypt_text(message, password)
+
             return "ok " + result
         elif command == "decrypt":
             result = decrypt_text(message, password)
@@ -40,7 +49,7 @@ def process_crypto_command(command, argument):
         return "error invalid data or password"
     return "error unknown command"
 
-def process_file_command(client, reader, command, argument):
+def process_file_command(client, reader, command, argument, log=print):
     # Убираем маркер @file
     params = argument[6:]
     # Проверяем формат команды
@@ -97,11 +106,11 @@ def process_file_command(client, reader, command, argument):
         )
         # Отправляем обработанный файл
         send_file(client, destination, result_size)
-        print(f"Файл обработан: {size} -> {result_size} байтов")
+        log(f"Файл обработан: {size} -> {result_size} байтов")
 
 # Функция для обработки подключений клиентов
-def handle_client(client, address):
-    print(f"Клиент подключился: {address}")
+def handle_client(client, address, log=print):
+    log(f"Клиент подключился: {address}")
     registered = False
     try:
         # Используем makefile для удобного чтения строк из сокета
@@ -119,7 +128,7 @@ def handle_client(client, address):
                     continue
                 command = parts[0].lower()
                 argument = parts[1] if len(parts) > 1 else ""
-                print(f"{address}: команда {command}")
+                log(f"{address}: команда {command}")
                 # Обрабатываем команды в зависимости от их типа
                 if command == "hello":
                     if argument == "2":
@@ -145,7 +154,8 @@ def handle_client(client, address):
                             client,
                             reader,
                             command,
-                            argument
+                            argument,
+                            log
                         )
                         continue
                     else:
@@ -157,10 +167,10 @@ def handle_client(client, address):
                     response = "error unknown command"
                 send_message(client, response)
     except (OSError, UnicodeError) as error:
-        print(f"Ошибка клиента {address}: {error}")
+        log(f"Ошибка клиента {address}: {error}")
     finally:
         client.close()
-        print(f"Клиент отключился: {address}")
+        log(f"Клиент отключился: {address}")
 
 # Функция для запуска сервера
 def start_server():
