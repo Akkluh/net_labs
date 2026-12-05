@@ -3,17 +3,17 @@ import hmac
 import secrets
 import base64
 from chacha20 import chacha20
-
+# Функция для генерации ключей шифрования и HMAC из пароля и соли
 def derive_key(password, salt):
     if not password:
         raise ValueError("Пароль не может быть пустым")
     # Используем PBKDF2 для генерации ключей шифрования и HMAC
-    material = hashlib.pbkdf2_hmac('sha256', password.encode("utf-8"), salt, 600_000, dklen=32)
+    material = hashlib.pbkdf2_hmac('sha256', password.encode("utf-8"), salt, 600_000, dklen=64)
     # Разделяем материал на ключ шифрования и ключ HMAC
     enscryption_key = material[:32]
     mac_key = material[32:]
     return enscryption_key, mac_key
-
+# Функция для шифрования данных с использованием ChaCha20 и HMAC
 def encrypt_bytes(data, password):
     # Генерируем случайные значения для соли и nonce
     salt = secrets.token_bytes(16)
@@ -45,7 +45,7 @@ def decrypt_bytes(data, password):
     if not hmac.compare_digest(expected_tag, tag):
         raise ValueError("Неверный пароль или поврежденные данные")
     return chacha20(ciphertext, key, nonce)
-
+# Функции для шифрования и дешифрования текста с использованием base64
 def encrypt_text(message, password):
     data = message.encode("utf-8")
     encrypted = encrypt_bytes(data, password)
