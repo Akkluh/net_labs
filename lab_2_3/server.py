@@ -1,4 +1,5 @@
-
+import json
+from crypto_utils import encrypt_text, decrypt_text
 import socket
 import threading
 
@@ -9,6 +10,26 @@ PORT = 5000
 def send_message(client, message):
     client.sendall((message + "\n").encode("utf-8"))
 
+def process_crypto_command(command, argument):
+    if "," not in argument:
+        return "error invalid command format"
+    message, password = argument.rsplit(",", 1)
+    password = password.strip()
+    if not password:
+        return "error empty password"
+    try:
+        if command == "encrypt":
+            result = encrypt_text(message, password)
+            return "ok " + result
+        elif command == "decrypt":
+            result = decrypt_text(message, password)
+            return "ok " + json.dumps(
+                result,
+                ensure_ascii=False
+            )
+    except ValueError:
+        return "error invalid data or password"
+    return "error unknown command"
 
 def handle_client(client, address):
     print(f"Клиент подключился: {address}")
@@ -20,12 +41,12 @@ def handle_client(client, address):
                 if not data:
                     break
                 message = data.decode("utf-8").rstrip("\r\n")
-                print(f"{address}: {message}")
                 parts = message.split(maxsplit=1)
                 if not parts:
                     continue
                 command = parts[0].lower()
                 argument = parts[1] if len(parts) > 1 else ""
+                print(f"{address}: команда {command}")
                 if command == "hello":
                     if argument == "2":
                         registered = True
@@ -42,6 +63,10 @@ def handle_client(client, address):
                         response = "error incorrect variant"
                 elif command == "echo":
                     response = argument
+                elif command == "upper":
+                    response = argument.upper()
+                elif command in ("encrypt", "decrypt"):
+                    response = process_crypto_command(command, argument)
                 else:
                     response = "error unknown command"
                 send_message(client, response)
